@@ -114,6 +114,18 @@
   .maxp canvas{width:2.75em;height:2.75em;display:block}
   .maxp .lbl{display:block;margin-bottom:.15em}
   .maxp b{font-size:1.05em;font-weight:900}
+  #chain{cursor:pointer}
+  .guide-card{max-width:23.5em;padding:1.15em 1em 1em}
+  .guide-card h2{margin:0 0 .5em;font-size:1.25em}
+  .guide-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.45em;margin-bottom:.65em}
+  .g-item{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.16em;
+    padding:.38em .2em .32em;border-radius:.85em;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px var(--line)}
+  .g-item.sun{grid-column:span 2;flex-direction:row;gap:.7em;background:linear-gradient(135deg,rgba(255,191,87,.16),rgba(255,143,63,.06));box-shadow:inset 0 0 0 1px rgba(255,191,87,.35)}
+  .g-num{position:absolute;top:.35em;left:.5em;font-size:.58em;font-weight:800;color:var(--faint)}
+  .g-item canvas{width:2.55em;height:2.55em;display:block}
+  .g-item.sun canvas{width:3.1em;height:3.1em}
+  .g-name{font-size:.74em;font-weight:800;color:var(--ink);line-height:1.1}
+  .g-item.sun .g-name{font-size:.95em;color:#fff7e6}
   #ad-count{margin-top:.6em;font-weight:800;color:var(--amber)}
 </style>
 </head>
@@ -128,6 +140,9 @@
       <div class="stat" style="padding-top:.15em"><span class="lbl" data-i="best"></span><span id="best">0</span></div>
       <div class="spacer"></div>
       <div class="stat next"><span class="lbl" data-i="next"></span><canvas id="next"></canvas></div>
+      <button id="btn-guide" class="icon-btn" aria-label="Planets">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .8c0 1.8-2.5 2.2-2.5 3.6"/><circle cx="12" cy="17.2" r=".7" fill="currentColor" stroke="none"/></svg>
+      </button>
       <button id="btn-pause" class="icon-btn" aria-label="Pause">
         <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>
       </button>
@@ -187,6 +202,14 @@
         <div id="ad-count"></div>
       </div>
     </section>
+
+    <section id="ov-guide" class="overlay hidden">
+      <div class="card guide-card">
+        <h2 data-i="guide"></h2>
+        <div id="guide-grid" class="guide-grid"></div>
+        <button id="btn-guide-close" class="btn primary" data-i="close"></button>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -244,23 +267,23 @@ function detectLang() {
 }
 let lang = detectLang();
 let T = {};
-const XKEYS = ['combo','daily','dailySub','newPlanet','reached','saved','challenge','shareDaily'];
+const XKEYS = ['combo','daily','dailySub','newPlanet','reached','saved','challenge','shareDaily','guide','close'];
 const EXTRA = {
-  en: [['COMBO','Daily','Same planets for everyone today','NEW PLANET!','Best planet','Image saved · text copied','Can you create the Sun? ☀️','Merge Planets Daily #{n}: {s} pts 🪐 Can you beat me? ☀️'],
+  en: [['COMBO','Daily','Same planets for everyone today','NEW PLANET!','Best planet','Image saved · text copied','Can you create the Sun? ☀️','Merge Planets Daily #{n}: {s} pts 🪐 Can you beat me? ☀️','Planets','Close'],
        ['Asteroid','Moon','Mercury','Mars','Venus','Earth','Neptune','Uranus','Saturn','Jupiter','Sun']],
-  ja: [['コンボ','デイリー','今日は全世界で同じ惑星順','新惑星発見！','最高の惑星','画像を保存・テキストをコピーしました','太陽つくれる？☀️','Merge Planets デイリー#{n}：{s}点 🪐 勝てる？☀️'],
+  ja: [['コンボ','デイリー','今日は全世界で同じ惑星順','新惑星発見！','最高の惑星','画像を保存・テキストをコピーしました','太陽つくれる？☀️','Merge Planets デイリー#{n}：{s}点 🪐 勝てる？☀️','惑星一覧','閉じる'],
        ['小惑星','月','水星','火星','金星','地球','海王星','天王星','土星','木星','太陽']],
-  es: [['COMBO','Diario','Los mismos planetas para todos hoy','¡NUEVO PLANETA!','Mejor planeta','Imagen guardada · texto copiado','¿Puedes crear el Sol? ☀️','Merge Planets Diario #{n}: {s} pts 🪐 ¿Me superas? ☀️'],
+  es: [['COMBO','Diario','Los mismos planetas para todos hoy','¡NUEVO PLANETA!','Mejor planeta','Imagen guardada · texto copiado','¿Puedes crear el Sol? ☀️','Merge Planets Diario #{n}: {s} pts 🪐 ¿Me superas? ☀️','Planetas','Cerrar'],
        ['Asteroide','Luna','Mercurio','Marte','Venus','Tierra','Neptuno','Urano','Saturno','Júpiter','Sol']],
-  pt: [['COMBO','Diário','Os mesmos planetas para todos hoje','NOVO PLANETA!','Melhor planeta','Imagem salva · texto copiado','Você consegue criar o Sol? ☀️','Merge Planets Diário #{n}: {s} pts 🪐 Consegue me vencer? ☀️'],
+  pt: [['COMBO','Diário','Os mesmos planetas para todos hoje','NOVO PLANETA!','Melhor planeta','Imagem salva · texto copiado','Você consegue criar o Sol? ☀️','Merge Planets Diário #{n}: {s} pts 🪐 Consegue me vencer? ☀️','Planetas','Fechar'],
        ['Asteroide','Lua','Mercúrio','Marte','Vênus','Terra','Netuno','Urano','Saturno','Júpiter','Sol']],
-  zh: [['连击','每日挑战','今天全球同一顺序','发现新行星！','最大行星','已保存图片 · 已复制文字','你能合成太阳吗？☀️','Merge Planets 每日挑战 #{n}：{s} 分 🪐 来挑战我吧 ☀️'],
+  zh: [['连击','每日挑战','今天全球同一顺序','发现新行星！','最大行星','已保存图片 · 已复制文字','你能合成太阳吗？☀️','Merge Planets 每日挑战 #{n}：{s} 分 🪐 来挑战我吧 ☀️','行星图鉴','关闭'],
        ['小行星','月球','水星','火星','金星','地球','海王星','天王星','土星','木星','太阳']],
-  ko: [['콤보','데일리','오늘은 모두 같은 행성 순서','새 행성 발견!','최고 행성','이미지 저장 · 텍스트 복사됨','태양을 만들 수 있나요? ☀️','Merge Planets 데일리 #{n}: {s}점 🪐 이길 수 있나요? ☀️'],
+  ko: [['콤보','데일리','오늘은 모두 같은 행성 순서','새 행성 발견!','최고 행성','이미지 저장 · 텍스트 복사됨','태양을 만들 수 있나요? ☀️','Merge Planets 데일리 #{n}: {s}점 🪐 이길 수 있나요? ☀️','행성 도감','닫기'],
        ['소행성','달','수성','화성','금성','지구','해왕성','천왕성','토성','목성','태양']],
-  fr: [['COMBO','Défi du jour','Les mêmes planètes pour tous aujourd\'hui','NOUVELLE PLANÈTE !','Meilleure planète','Image enregistrée · texte copié','Sauras-tu créer le Soleil ? ☀️','Merge Planets Défi #{n} : {s} pts 🪐 Tu me bats ? ☀️'],
+  fr: [['COMBO','Défi du jour','Les mêmes planètes pour tous aujourd\'hui','NOUVELLE PLANÈTE !','Meilleure planète','Image enregistrée · texte copié','Sauras-tu créer le Soleil ? ☀️','Merge Planets Défi #{n} : {s} pts 🪐 Tu me bats ? ☀️','Planètes','Fermer'],
        ['Astéroïde','Lune','Mercure','Mars','Vénus','Terre','Neptune','Uranus','Saturne','Jupiter','Soleil']],
-  de: [['COMBO','Täglich','Heute für alle dieselben Planeten','NEUER PLANET!','Bester Planet','Bild gespeichert · Text kopiert','Schaffst du die Sonne? ☀️','Merge Planets Täglich #{n}: {s} Pkt. 🪐 Schlägst du mich? ☀️'],
+  de: [['COMBO','Täglich','Heute für alle dieselben Planeten','NEUER PLANET!','Bester Planet','Bild gespeichert · Text kopiert','Schaffst du die Sonne? ☀️','Merge Planets Täglich #{n}: {s} Pkt. 🪐 Schlägst du mich? ☀️','Planeten','Schließen'],
        ['Asteroid','Mond','Merkur','Mars','Venus','Erde','Neptun','Uranus','Saturn','Jupiter','Sonne']],
 };
 function applyLang() {
@@ -790,6 +813,21 @@ function render() {
     }
     const s = Math.min(1, (time - current.born) * 6);
     drawSprite(current.t, x, SPAWN_Y + Math.sin(time * 3) * 1.5, 0, .4 + .6 * s);
+    // held planet name pill near top center
+    const nm = T.planets && T.planets[current.t];
+    if (nm) {
+      const ff1 = getComputedStyle(document.body).fontFamily;
+      ctx.save(); ctx.globalAlpha = s;
+      ctx.font = `800 13px ${ff1}`;
+      const tw = ctx.measureText(nm).width, pw = tw + 28, ph = 24, px = W / 2 - pw / 2, py = 68 + (1 - s) * 6;
+      ctx.fillStyle = 'rgba(12,20,40,.72)'; ctx.strokeStyle = 'rgba(255,255,255,.15)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.roundRect(px, py, pw, ph, ph / 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = TIERS[current.t].c;
+      ctx.beginPath(); ctx.arc(px + 12, py + ph / 2, 4, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#f4f1ea'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(nm, px + 21, py + ph / 2 + .5);
+      ctx.restore();
+    }
   }
   // bodies
   for (const b of bodies) {
@@ -845,7 +883,7 @@ function frame(now) {
 /* ================= Flow ================= */
 function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
-function hideAll() { ['ov-start', 'ov-pause', 'ov-over', 'ov-ad'].forEach(hide); }
+function hideAll() { ['ov-start', 'ov-pause', 'ov-over', 'ov-ad', 'ov-guide'].forEach(hide); }
 
 function gameOver() {
   if (state !== 'play') return;
@@ -964,6 +1002,36 @@ async function doShare() {
 }
 function pause() { if (state !== 'play') return; state = 'paused'; show('ov-pause'); }
 function resume() { hide('ov-pause'); state = 'play'; last = performance.now(); }
+let guideReturn = null;
+function drawGuide() {
+  const grid = $('guide-grid');
+  grid.innerHTML = '';
+  const px = Math.round(48 * scale * dpr);
+  TIERS.forEach((_, i) => {
+    const item = document.createElement('div');
+    item.className = 'g-item' + (i === MAX_TIER ? ' sun' : '');
+    const num = document.createElement('span'); num.className = 'g-num'; num.textContent = String(i + 1);
+    const c = document.createElement('canvas'); c.width = c.height = px;
+    const x = c.getContext('2d');
+    const sp = spriteFor(i, px * (i === 8 ? .25 : .36));
+    x.drawImage(sp.c, px / 2 - sp.half, px / 2 - sp.half);
+    const nm = document.createElement('span'); nm.className = 'g-name'; nm.textContent = T.planets[i];
+    item.append(num, c, nm);
+    grid.appendChild(item);
+  });
+}
+function openGuide() {
+  if (!$('ov-guide').classList.contains('hidden')) return;
+  guideReturn = state;
+  if (state === 'play') state = 'paused';
+  drawGuide();
+  show('ov-guide');
+}
+function closeGuide() {
+  hide('ov-guide');
+  if (guideReturn === 'play') { state = 'play'; last = performance.now(); }
+  guideReturn = null;
+}
 
 $('btn-play').addEventListener('click', () => startGame('endless'));
 $('btn-daily').addEventListener('click', () => startGame('daily'));
@@ -971,6 +1039,10 @@ $('btn-retry').addEventListener('click', () => startGame(mode));
 $('btn-retry2').addEventListener('click', () => startGame(mode));
 $('btn-resume').addEventListener('click', resume);
 $('btn-pause').addEventListener('click', e => { e.stopPropagation(); pause(); });
+$('btn-guide').addEventListener('click', e => { e.stopPropagation(); openGuide(); });
+$('chain').addEventListener('click', e => { e.stopPropagation(); openGuide(); });
+$('btn-guide-close').addEventListener('click', closeGuide);
+$('ov-guide').addEventListener('click', e => { if (e.target === $('ov-guide')) closeGuide(); });
 $('btn-home').addEventListener('click', () => { hideAll(); resetGame(); state = 'start'; refreshStart(); show('ov-start'); });
 $('btn-continue').addEventListener('click', doContinue);
 $('btn-share').addEventListener('click', doShare);
@@ -994,7 +1066,10 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Space') { e.preventDefault(); drop(); }
   if (e.code === 'ArrowLeft') aimX -= 18;
   if (e.code === 'ArrowRight') aimX += 18;
-  if (e.code === 'KeyP' || e.code === 'Escape') state === 'play' ? pause() : state === 'paused' && resume();
+  if (e.code === 'KeyP' || e.code === 'Escape') {
+    if (!$('ov-guide').classList.contains('hidden')) closeGuide();
+    else state === 'play' ? pause() : state === 'paused' && resume();
+  }
 });
 window.addEventListener('resize', () => resize(false));
 if (typeof ResizeObserver !== 'undefined') {

@@ -519,31 +519,61 @@ function drawHero() {
 }
 
 /* ================= Audio ================= */
-let actx = null, soundOn = store.get('sound', '1') === '1';
+let actx = null, masterGain = null, audioUnlocked = false, soundOn = store.get('sound', '1') === '1';
 function ensureAudio() {
-  if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { actx = null; } }
-  if (actx && actx.state === 'suspended') actx.resume();
+  if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; } catch (e) {} }
+  if (!actx) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        actx = new AC();
+        const comp = actx.createDynamicsCompressor();
+        masterGain = actx.createGain();
+        masterGain.gain.value = 0.85;
+        masterGain.connect(comp).connect(actx.destination);
+      }
+    } catch (e) { actx = null; }
+  }
+  if (!actx) return;
+  if (actx.state !== 'running') { try { actx.resume(); } catch (e) {} }
+  if (!audioUnlocked) {
+    try {
+      const b = actx.createBuffer(1, 1, 22050);
+      const s = actx.createBufferSource();
+      s.buffer = b; s.connect(actx.destination); s.start(0);
+      audioUnlocked = true;
+    } catch (e) {}
+  }
 }
+['pointerdown', 'touchstart', 'touchend', 'click', 'keydown'].forEach(ev =>
+  window.addEventListener(ev, ensureAudio, { passive: true, capture: true })
+);
 function tone(freq, dur, type, vol, slide) {
-  if (!soundOn || !actx) return;
+  if (!soundOn) return;
+  ensureAudio();
+  if (!actx || !masterGain) return;
   const t0 = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t0);
-  if (slide) o.frequency.exponentialRampToValueAtTime(freq * slide, t0 + dur);
-  g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + .012); g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
-  o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0 + dur + .03);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq * slide), t0 + dur);
+  g.gain.setValueAtTime(.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + .01);
+  g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+  o.connect(g).connect(masterGain); o.start(t0); o.stop(t0 + dur + .03);
 }
 const sfx = {
-  drop() { tone(190, .09, 'triangle', .09, .6); },
-  merge(t) { const f = 330 * Math.pow(1.12, t); tone(f, .28, 'sine', .2, 1.5); tone(f * 2, .16, 'triangle', .05, 1.3); },
-  sun() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, .4, 'sine', .16, 1.01), i * 90)); },
-  over() { tone(300, .6, 'sawtooth', .06, .4); },
-  warn(p) { tone(440 + p * 260, .09, 'sine', .07, .92); },
+  drop() { tone(320, .11, 'triangle', .28, .55); tone(580, .045, 'sine', .12, .7); },
+  merge(t) { const f = 340 * Math.pow(1.11, t); tone(f, .28, 'sine', .34, 1.45); tone(f * 2, .18, 'triangle', .14, 1.25); },
+  sun() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, .42, 'sine', .28, 1.01), i * 90)); },
+  over() { tone(320, .55, 'sawtooth', .16, .42); },
+  warn(p) { tone(480 + p * 280, .1, 'sine', .2, .92); },
+  tap() { tone(520, .08, 'sine', .2, 1.25); },
 };
 function updateSoundBtns() {
   ['btn-sound', 'btn-sound2'].forEach(id => { $(id).textContent = (soundOn ? '🔊 ' : '🔈 ') + (T.sound || '') + ' · ' + (soundOn ? T.on : T.off); });
 }
 ['btn-sound', 'btn-sound2'].forEach(id => $(id).addEventListener('click', () => {
   soundOn = !soundOn; store.set('sound', soundOn ? '1' : '0'); ensureAudio(); updateSoundBtns();
+  if (soundOn) sfx.tap();
 }));
 
 /* ================= Ads (stub) ================= */
@@ -601,7 +631,7 @@ function resetGame() {
   $('best').textContent = best;
   nextT = randSpawn(); drawNext(); updateScore(false);
 }
-function startGame(m) { ensureAudio(); mode = m || 'endless'; resetGame(); hideAll(); state = 'play'; }
+function startGame(m) { ensureAudio(); sfx.tap(); mode = m || 'endless'; resetGame(); hideAll(); state = 'play'; }
 function refreshStart() {
   const db = parseInt(store.get('daily_' + dateKey, '0'), 10) || 0;
   $('daily-lbl').textContent = '📅 ' + T.daily + ' #' + dailyNo;
@@ -690,7 +720,7 @@ function doMerge(a, b) {
   popups.push({ x, y: y - TIERS[nt].r * .3, text: '+' + (pts + bonus), life: .9, t: 0 });
   if (combo >= 2) {
     popups.push({ x: Math.max(90, Math.min(W - 90, x)), y: y - TIERS[nt].r - 18, text: T.combo + ' ×' + combo, life: 1.1, t: 0, size: 22 + Math.min(combo, 6) * 2, col: '#ffbf57' });
-    tone(520 + combo * 70, .12, 'triangle', .07, 1.4);
+    tone(520 + combo * 70, .14, 'triangle', .22, 1.4);
   }
   shake = Math.max(shake, Math.min(9, 1 + nt * .8));
   sfx.merge(nt); vibrate(8 + nt);

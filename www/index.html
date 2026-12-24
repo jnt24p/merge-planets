@@ -519,7 +519,8 @@ function drawHero() {
 }
 
 /* ================= Audio ================= */
-let actx = null, masterGain = null, audioUnlocked = false, soundOn = store.get('sound', '1') === '1';
+let actx = null, masterGain = null, audioUnlocked = false, lastLandT = -9, soundOn = store.get('sound', '1') === '1';
+const SCALE = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25, 783.99, 880.00, 1046.50, 1174.66, 1318.51, 1567.98];
 function ensureAudio() {
   if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; } catch (e) {} }
   if (!actx) {
@@ -528,8 +529,9 @@ function ensureAudio() {
       if (AC) {
         actx = new AC();
         const comp = actx.createDynamicsCompressor();
+        comp.threshold.value = -14; comp.ratio.value = 6;
         masterGain = actx.createGain();
-        masterGain.gain.value = 0.85;
+        masterGain.gain.value = 0.9;
         masterGain.connect(comp).connect(actx.destination);
       }
     } catch (e) { actx = null; }
@@ -548,25 +550,83 @@ function ensureAudio() {
 ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown'].forEach(ev =>
   window.addEventListener(ev, ensureAudio, { passive: true, capture: true })
 );
-function tone(freq, dur, type, vol, slide) {
+function note(freq, dur, type, vol, slide, delay = 0, atk = .008) {
   if (!soundOn) return;
   ensureAudio();
   if (!actx || !masterGain) return;
-  const t0 = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+  const t0 = actx.currentTime + delay, o = actx.createOscillator(), g = actx.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t0);
   if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq * slide), t0 + dur);
   g.gain.setValueAtTime(.0001, t0);
-  g.gain.exponentialRampToValueAtTime(vol, t0 + .01);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + atk);
   g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
-  o.connect(g).connect(masterGain); o.start(t0); o.stop(t0 + dur + .03);
+  o.connect(g).connect(masterGain); o.start(t0); o.stop(t0 + dur + .04);
+}
+function pluck(freq, dur, vol, delay = 0) {
+  if (!soundOn) return;
+  ensureAudio();
+  if (!actx || !masterGain) return;
+  const t0 = actx.currentTime + delay;
+  // juicy bubble-pop pitch lift + warm marimba body
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(freq * .72, t0);
+  o.frequency.exponentialRampToValueAtTime(freq * 1.03, t0 + .026);
+  o.frequency.exponentialRampToValueAtTime(freq, t0 + .07);
+  g.gain.setValueAtTime(.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + .009);
+  g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+  o.connect(g).connect(masterGain); o.start(t0); o.stop(t0 + dur + .04);
+  // soft woody 2nd harmonic
+  note(freq * 2, dur * .55, 'triangle', vol * .26, .99, delay, .006);
+}
+function shimmer(freq, dur, vol, delay = 0) {
+  note(freq, dur, 'sine', vol, 1.005, delay, .012);
+  note(freq * 1.006, dur * .9, 'triangle', vol * .45, .998, delay + .008, .015);
 }
 const sfx = {
-  drop() { tone(320, .11, 'triangle', .28, .55); tone(580, .045, 'sine', .12, .7); },
-  merge(t) { const f = 340 * Math.pow(1.11, t); tone(f, .28, 'sine', .34, 1.45); tone(f * 2, .18, 'triangle', .14, 1.25); },
-  sun() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, .42, 'sine', .28, 1.01), i * 90)); },
-  over() { tone(320, .55, 'sawtooth', .16, .42); },
-  warn(p) { tone(480 + p * 280, .1, 'sine', .2, .92); },
-  tap() { tone(520, .08, 'sine', .2, 1.25); },
+  tap() { pluck(587.33, .11, .22); },
+  drop() {
+    note(390, .085, 'sine', .2, .62, 0, .006);
+    note(680, .04, 'triangle', .09, .75, .005, .004);
+  },
+  land(t, spd) {
+    if (time - lastLandT < .06) return;
+    lastLandT = time;
+    const v = Math.min(1, (spd - 150) / 480);
+    if (v <= 0) return;
+    const base = Math.max(85, 225 - t * 14);
+    note(base, .085, 'sine', .07 + v * .13, .68, 0, .004);
+  },
+  merge(t) {
+    const f = SCALE[Math.min(SCALE.length - 1, t)];
+    pluck(f, .28, .36);
+    shimmer(f * 1.5, .3, .11, .022);
+    if (t >= 5) note(f * .5, .22, 'sine', .2, .94, 0, .008); // cozy weight for big planets
+  },
+  combo(c) {
+    const idx = Math.min(SCALE.length - 4, 3 + c);
+    shimmer(SCALE[idx], .22, .16, .03);
+    shimmer(SCALE[idx + 2], .28, .18, .075);
+    if (c >= 4) shimmer(SCALE[Math.min(SCALE.length - 1, idx + 3)], .34, .18, .12);
+  },
+  newPlanet() {
+    [659.25, 783.99, 1046.50].forEach((f, i) => shimmer(f, .34, .16, i * .07));
+  },
+  sun() {
+    [523.25, 659.25, 783.99, 987.77, 1046.50, 1318.51].forEach((f, i) => shimmer(f, .5, .18, i * .072));
+    note(261.63, .65, 'sine', .22, 1.0, 0, .02);
+  },
+  nova() {
+    note(140, .55, 'sine', .32, .35, 0, .01);
+    [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50, 1318.51, 1567.98].forEach((f, i) => shimmer(f, .42, .16, i * .048));
+  },
+  over() {
+    [392.00, 329.63, 293.66, 261.63].forEach((f, i) => note(f, .36, 'sine', .16, .98, i * .11, .015));
+  },
+  warn(p) {
+    note(523.25 + p * 220, .11, 'sine', .16, .96, 0, .01);
+  },
 };
 function updateSoundBtns() {
   ['btn-sound', 'btn-sound2'].forEach(id => { $(id).textContent = (soundOn ? '🔊 ' : '🔈 ') + (T.sound || '') + ' · ' + (soundOn ? T.on : T.off); });
@@ -668,6 +728,7 @@ function collide(a, b) {
   b.x += nx * ov * (ma / tot); b.y += ny * ov * (ma / tot);
   const rvx = b.vx - a.vx, rvy = b.vy - a.vy, vn = rvx * nx + rvy * ny;
   if (vn < 0) {
+    if (vn < -180) sfx.land(Math.max(a.t, b.t), -vn);
     const inv = 1 / ma + 1 / mb, j = -(1.15 * vn) / inv;
     a.vx -= j * nx / ma; a.vy -= j * ny / ma; b.vx += j * nx / mb; b.vy += j * ny / mb;
     const tx = -ny, ty = nx, vt = rvx * tx + rvy * ty, jt = -vt * .08 / inv;
@@ -678,7 +739,7 @@ function walls(b) {
   const r = b.r * b.grow;
   if (b.x - r < JL) { b.x = JL + r; if (b.vx < 0) b.vx *= -.2; }
   if (b.x + r > JR) { b.x = JR - r; if (b.vx > 0) b.vx *= -.2; }
-  if (b.y + r > JB) { b.y = JB - r; if (b.vy > 0) b.vy *= -.15; b.vx *= .985; }
+  if (b.y + r > JB) { b.y = JB - r; if (b.vy > 180) sfx.land(b.t, b.vy); if (b.vy > 0) b.vy *= -.15; b.vx *= .985; }
 }
 function step(dt) {
   for (const b of bodies) {
@@ -703,7 +764,7 @@ function doMerge(a, b) {
   if (a.t === MAX_TIER) { // two suns -> supernova
     burst(x, y, MAX_TIER, 60); rings.push({ x, y, r: 40, max: 420, life: .9, t: 0, c: '#fff1c0' });
     flash = 1; shake = 14; addScore(500); popups.push({ x, y, text: '+500', life: 1.2, t: 0 });
-    toast(T.nova); sfx.sun(); vibrate(60);
+    toast(T.nova); sfx.nova(); vibrate(60);
     return;
   }
   const nt = a.t + 1, nb = makeBody(nt, x, y);
@@ -720,12 +781,12 @@ function doMerge(a, b) {
   popups.push({ x, y: y - TIERS[nt].r * .3, text: '+' + (pts + bonus), life: .9, t: 0 });
   if (combo >= 2) {
     popups.push({ x: Math.max(90, Math.min(W - 90, x)), y: y - TIERS[nt].r - 18, text: T.combo + ' ×' + combo, life: 1.1, t: 0, size: 22 + Math.min(combo, 6) * 2, col: '#ffbf57' });
-    tone(520 + combo * 70, .14, 'triangle', .22, 1.4);
+    sfx.combo(combo);
   }
   shake = Math.max(shake, Math.min(9, 1 + nt * .8));
   sfx.merge(nt); vibrate(8 + nt);
   if (nt === MAX_TIER) { toast(T.sun); sfx.sun(); flash = .6; }
-  else if (nt > discovered) { toast(T.newPlanet + ' ' + T.planets[nt]); }
+  else if (nt > discovered) { toast(T.newPlanet + ' ' + T.planets[nt]); sfx.newPlanet(); }
   if (nt > discovered) { discovered = nt; store.set('disc', String(nt)); }
   if (nt > maxReached) maxReached = nt;
 }

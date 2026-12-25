@@ -1,0 +1,25 @@
+{
+  "appId": "com.jnt24p.mergeplanets",
+  "appName": "Merge Planets",
+  "webDir": "www",
+  "backgroundColor": "#04060f",
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 900,
+      "launchAutoHide": true,
+      "backgroundColor": "#04060f",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#04060f"
+    }
+  },
+  "android": {
+    "backgroundColor": "#04060f"
+  },
+  "ios": {
+    "backgroundColor": "#04060f",
+    "contentInset": "always"
+  }
+}

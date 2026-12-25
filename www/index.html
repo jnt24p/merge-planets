@@ -723,12 +723,48 @@ function syncBgm() {
   if (bgmOn && soundOn) sfx.tap();
 }));
 
-/* ================= Ads (stub) ================= */
-// TODO(Capacitor + AdMob): replace with @capacitor-community/admob
-//   await AdMob.prepareRewardVideoAd({ adId: 'ca-app-pub-xxx/yyy' });
-//   const reward = await AdMob.showRewardVideoAd(); return !!reward;
+/* ================= Native Bridge (Capacitor + AdMob) ================= */
+// Before App Store / Google Play release, replace these official Google Test IDs
+// with your own AdMob Rewarded Ad Unit IDs and set testing: false.
+const ADMOB_CFG = {
+  testing: true,
+  iosRewardedId: 'ca-app-pub-3940256099942544/1712485313',
+  androidRewardedId: 'ca-app-pub-3940256099942544/5224354917',
+};
+const Cap = typeof window !== 'undefined' ? window.Capacitor : null;
+const isNative = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
+const CapAdMob = isNative && Cap.Plugins ? Cap.Plugins.AdMob : null;
+const CapHaptics = isNative && Cap.Plugins ? Cap.Plugins.Haptics : null;
+let admobReady = false;
+async function initNative() {
+  if (!isNative) return;
+  try {
+    if (Cap.Plugins && Cap.Plugins.StatusBar) {
+      await Cap.Plugins.StatusBar.setStyle({ style: 'DARK' });
+      await Cap.Plugins.StatusBar.setBackgroundColor({ color: '#04060f' }).catch(() => {});
+    }
+  } catch (e) {}
+  if (CapAdMob) {
+    try {
+      await CapAdMob.initialize({ initializeForTesting: ADMOB_CFG.testing });
+      admobReady = true;
+    } catch (e) { admobReady = false; }
+  }
+}
+initNative();
 const Ads = {
-  showRewarded() {
+  async showRewarded() {
+    if (CapAdMob && admobReady) {
+      try {
+        const plat = Cap.getPlatform ? Cap.getPlatform() : 'android';
+        const adId = plat === 'ios' ? ADMOB_CFG.iosRewardedId : ADMOB_CFG.androidRewardedId;
+        await CapAdMob.prepareRewardVideoAd({ adId, isTesting: ADMOB_CFG.testing });
+        const reward = await CapAdMob.showRewardVideoAd();
+        return !!(reward && (reward.amount > 0 || reward.type));
+      } catch (e) {
+        return false;
+      }
+    }
     return new Promise(res => {
       show('ov-ad'); let n = 3;
       const tick = () => { $('ad-count').textContent = T.adSkip.replace('{n}', n); };
@@ -945,7 +981,12 @@ function burst(x, y, t, n) {
     particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60, life: .5 + Math.random() * .5, t: 0, c, sz: 1.5 + Math.random() * 3.5 });
   }
 }
-function vibrate(ms) { if (navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} }
+function vibrate(ms) {
+  if (CapHaptics && CapHaptics.impact) {
+    try { CapHaptics.impact({ style: ms >= 50 ? 'HEAVY' : ms >= 15 ? 'MEDIUM' : 'LIGHT' }); return; } catch (e) {}
+  }
+  if (navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {}
+}
 function toast(text) { const el = $('toast'); el.textContent = text; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
 
 /* ================= Update ================= */

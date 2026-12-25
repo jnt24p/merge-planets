@@ -60,8 +60,16 @@
   #score.bump{transform:scale(1.12)}
   #best{font-size:1.15em;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
   .spacer{flex:1}
-  .next{align-items:center}
-  #next{width:3em;height:3em;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.07),rgba(255,255,255,.02));box-shadow:inset 0 0 0 1px var(--line)}
+  .next{align-items:center;position:relative;background:none;border:0;padding:0;color:inherit;font-family:inherit;pointer-events:auto;cursor:pointer}
+  .next.disabled{cursor:default}
+  #next{width:3em;height:3em;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.07),rgba(255,255,255,.02));box-shadow:inset 0 0 0 1px var(--line);transition:transform .22s}
+  .next:not(.disabled):active #next{transform:scale(.9)}
+  #next.spin{animation:spin .26s ease-out}
+  @keyframes spin{0%{transform:scale(.82) rotate(-35deg)}60%{transform:scale(1.08) rotate(10deg)}100%{transform:scale(1) rotate(0)}}
+  .swap-badge{position:absolute;bottom:-.32em;right:-.35em;padding:.14em .42em;border-radius:999px;font-size:.58em;font-weight:900;letter-spacing:.02em;line-height:1.15;
+    color:#2a1503;background:linear-gradient(180deg,#ffd27a,var(--amber));box-shadow:0 2px 6px rgba(0,0,0,.45)}
+  .swap-badge.ad{color:#fff7e6;background:linear-gradient(180deg,#5b9dff,#356de0)}
+  .swap-badge.hidden{display:none}
   .icon-btn{pointer-events:auto;width:2.6em;height:2.6em;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;
     background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.04));box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 4px 14px rgba(0,0,0,.3);color:var(--ink);transition:transform .15s}
   .icon-btn:active{transform:scale(.92)}
@@ -139,7 +147,11 @@
       <div class="stat"><span class="lbl" data-i="score"></span><span id="score">0</span></div>
       <div class="stat" style="padding-top:.15em"><span class="lbl" data-i="best"></span><span id="best">0</span></div>
       <div class="spacer"></div>
-      <div class="stat next"><span class="lbl" data-i="next"></span><canvas id="next"></canvas></div>
+      <button id="btn-swap" class="stat next" type="button" aria-label="Swap">
+        <span class="lbl" data-i="next"></span>
+        <canvas id="next"></canvas>
+        <span id="swap-badge" class="swap-badge">⇄ 1</span>
+      </button>
       <button id="btn-guide" class="icon-btn" aria-label="Planets">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .8c0 1.8-2.5 2.2-2.5 3.6"/><circle cx="12" cy="17.2" r=".7" fill="currentColor" stroke="none"/></svg>
       </button>
@@ -269,23 +281,23 @@ function detectLang() {
 }
 let lang = detectLang();
 let T = {};
-const XKEYS = ['combo','daily','dailySub','newPlanet','reached','saved','challenge','shareDaily','guide','close'];
+const XKEYS = ['combo','daily','dailySub','newPlanet','reached','saved','challenge','shareDaily','guide','close','streak'];
 const EXTRA = {
-  en: [['COMBO','Daily','Same planets for everyone today','NEW PLANET!','Best planet','Image saved · text copied','Can you create the Sun? ☀️','Merge Planets Daily #{n}: {s} pts 🪐 Can you beat me? ☀️','Planets','Close'],
+  en: [['COMBO','Daily','Same planets for everyone today','NEW PLANET!','Best planet','Image saved · text copied','Can you create the Sun? ☀️','Merge Planets Daily #{n}: {s} pts 🪐 Can you beat me? ☀️','Planets','Close','{n}-day streak'],
        ['Asteroid','Moon','Mercury','Mars','Venus','Earth','Neptune','Uranus','Saturn','Jupiter','Sun']],
-  ja: [['コンボ','デイリー','今日は全世界で同じ惑星順','新惑星発見！','最高の惑星','画像を保存・テキストをコピーしました','太陽つくれる？☀️','Merge Planets デイリー#{n}：{s}点 🪐 勝てる？☀️','惑星一覧','閉じる'],
+  ja: [['コンボ','デイリー','今日は全世界で同じ惑星順','新惑星発見！','最高の惑星','画像を保存・テキストをコピーしました','太陽つくれる？☀️','Merge Planets デイリー#{n}：{s}点 🪐 勝てる？☀️','惑星一覧','閉じる','{n}日連続'],
        ['小惑星','月','水星','火星','金星','地球','海王星','天王星','土星','木星','太陽']],
-  es: [['COMBO','Diario','Los mismos planetas para todos hoy','¡NUEVO PLANETA!','Mejor planeta','Imagen guardada · texto copiado','¿Puedes crear el Sol? ☀️','Merge Planets Diario #{n}: {s} pts 🪐 ¿Me superas? ☀️','Planetas','Cerrar'],
+  es: [['COMBO','Diario','Los mismos planetas para todos hoy','¡NUEVO PLANETA!','Mejor planeta','Imagen guardada · texto copiado','¿Puedes crear el Sol? ☀️','Merge Planets Diario #{n}: {s} pts 🪐 ¿Me superas? ☀️','Planetas','Cerrar','Racha de {n} días'],
        ['Asteroide','Luna','Mercurio','Marte','Venus','Tierra','Neptuno','Urano','Saturno','Júpiter','Sol']],
-  pt: [['COMBO','Diário','Os mesmos planetas para todos hoje','NOVO PLANETA!','Melhor planeta','Imagem salva · texto copiado','Você consegue criar o Sol? ☀️','Merge Planets Diário #{n}: {s} pts 🪐 Consegue me vencer? ☀️','Planetas','Fechar'],
+  pt: [['COMBO','Diário','Os mesmos planetas para todos hoje','NOVO PLANETA!','Melhor planeta','Imagem salva · texto copiado','Você consegue criar o Sol? ☀️','Merge Planets Diário #{n}: {s} pts 🪐 Consegue me vencer? ☀️','Planetas','Fechar','Sequência de {n} dias'],
        ['Asteroide','Lua','Mercúrio','Marte','Vênus','Terra','Netuno','Urano','Saturno','Júpiter','Sol']],
-  zh: [['连击','每日挑战','今天全球同一顺序','发现新行星！','最大行星','已保存图片 · 已复制文字','你能合成太阳吗？☀️','Merge Planets 每日挑战 #{n}：{s} 分 🪐 来挑战我吧 ☀️','行星图鉴','关闭'],
+  zh: [['连击','每日挑战','今天全球同一顺序','发现新行星！','最大行星','已保存图片 · 已复制文字','你能合成太阳吗？☀️','Merge Planets 每日挑战 #{n}：{s} 分 🪐 来挑战我吧 ☀️','行星图鉴','关闭','连续 {n} 天'],
        ['小行星','月球','水星','火星','金星','地球','海王星','天王星','土星','木星','太阳']],
-  ko: [['콤보','데일리','오늘은 모두 같은 행성 순서','새 행성 발견!','최고 행성','이미지 저장 · 텍스트 복사됨','태양을 만들 수 있나요? ☀️','Merge Planets 데일리 #{n}: {s}점 🪐 이길 수 있나요? ☀️','행성 도감','닫기'],
+  ko: [['콤보','데일리','오늘은 모두 같은 행성 순서','새 행성 발견!','최고 행성','이미지 저장 · 텍스트 복사됨','태양을 만들 수 있나요? ☀️','Merge Planets 데일리 #{n}: {s}점 🪐 이길 수 있나요? ☀️','행성 도감','닫기','{n}일 연속'],
        ['소행성','달','수성','화성','금성','지구','해왕성','천왕성','토성','목성','태양']],
-  fr: [['COMBO','Défi du jour','Les mêmes planètes pour tous aujourd\'hui','NOUVELLE PLANÈTE !','Meilleure planète','Image enregistrée · texte copié','Sauras-tu créer le Soleil ? ☀️','Merge Planets Défi #{n} : {s} pts 🪐 Tu me bats ? ☀️','Planètes','Fermer'],
+  fr: [['COMBO','Défi du jour','Les mêmes planètes pour tous aujourd\'hui','NOUVELLE PLANÈTE !','Meilleure planète','Image enregistrée · texte copié','Sauras-tu créer le Soleil ? ☀️','Merge Planets Défi #{n} : {s} pts 🪐 Tu me bats ? ☀️','Planètes','Fermer','Série de {n} j'],
        ['Astéroïde','Lune','Mercure','Mars','Vénus','Terre','Neptune','Uranus','Saturne','Jupiter','Soleil']],
-  de: [['COMBO','Täglich','Heute für alle dieselben Planeten','NEUER PLANET!','Bester Planet','Bild gespeichert · Text kopiert','Schaffst du die Sonne? ☀️','Merge Planets Täglich #{n}: {s} Pkt. 🪐 Schlägst du mich? ☀️','Planeten','Schließen'],
+  de: [['COMBO','Täglich','Heute für alle dieselben Planeten','NEUER PLANET!','Bester Planet','Bild gespeichert · Text kopiert','Schaffst du die Sonne? ☀️','Merge Planets Täglich #{n}: {s} Pkt. 🪐 Schlägst du mich? ☀️','Planeten','Schließen','{n} Tage Folge'],
        ['Asteroid','Mond','Merkur','Mars','Venus','Erde','Neptun','Uranus','Saturn','Jupiter','Sonne']],
 };
 function applyLang() {
@@ -658,6 +670,10 @@ const sfx = {
   warn(p) {
     note(523.25 + p * 220, .11, 'sine', .16, .96, 0, .01);
   },
+  swap() {
+    pluck(440, .12, .22, 0);
+    pluck(659.25, .14, .24, .055);
+  },
 };
 function updateSoundBtns() {
   ['btn-sound', 'btn-sound2'].forEach(id => { $(id).textContent = (soundOn ? '🔊 ' : '🔈 ') + (soundOn ? T.on : T.off); });
@@ -728,6 +744,7 @@ let bodies = [], current = null, nextT = null, cooldown = 0, aimX = W / 2;
 let score = 0, best = parseInt(store.get('best', '0'), 10) || 0;
 let usedContinue = false, maxReached = 0, dangerLevel = 0, time = 0, shake = 0, flash = 0;
 let combo = 0, lastMergeT = -9, spawnCount = 0, lastWarnT = -9;
+let swaps = 1, usedAdSwap = false;
 let discovered = Math.max(4, parseInt(store.get('disc', '4'), 10) || 4); // the 5 drop tiers are known from the start
 const particles = [], rings = [], popups = [];
 let uid = 0;
@@ -735,10 +752,57 @@ let uid = 0;
 /* ---- Daily challenge: same drop sequence worldwide for each UTC day ---- */
 const now0 = new Date();
 const dateKey = now0.toISOString().slice(0, 10);
+const yesterdayKey = new Date(Date.UTC(now0.getUTCFullYear(), now0.getUTCMonth(), now0.getUTCDate() - 1)).toISOString().slice(0, 10);
 const dailyNo = Math.floor((Date.UTC(now0.getUTCFullYear(), now0.getUTCMonth(), now0.getUTCDate()) - Date.UTC(2026, 0, 1)) / 864e5) + 1;
 function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 let spawnRng = Math.random;
 function bestKey() { return mode === 'daily' ? 'daily_' + dateKey : 'best'; }
+function getStreak() {
+  const last = store.get('lastDaily', '');
+  if (last === dateKey || last === yesterdayKey) return parseInt(store.get('streak', '0'), 10) || 0;
+  return 0;
+}
+function recordDailyStreak() {
+  const last = store.get('lastDaily', '');
+  if (last === dateKey) return getStreak();
+  const next = last === yesterdayKey ? (parseInt(store.get('streak', '0'), 10) || 0) + 1 : 1;
+  store.set('streak', String(next));
+  store.set('lastDaily', dateKey);
+  return next;
+}
+function updateSwapBtn() {
+  const btn = $('btn-swap'), bdg = $('swap-badge');
+  const canAd = swaps <= 0 && mode === 'endless' && !usedAdSwap;
+  if (swaps > 0) {
+    bdg.textContent = '⇄ ' + swaps;
+    bdg.className = 'swap-badge';
+    btn.classList.remove('disabled');
+  } else if (canAd) {
+    bdg.textContent = '⇄ 🎬';
+    bdg.className = 'swap-badge ad';
+    btn.classList.remove('disabled');
+  } else {
+    bdg.className = 'swap-badge hidden';
+    btn.classList.add('disabled');
+  }
+}
+async function doSwap() {
+  if (state !== 'play' || !current || nextT == null) return;
+  if (swaps <= 0) {
+    if (mode !== 'endless' || usedAdSwap) return;
+    state = 'ad';
+    const ok = await Ads.showRewarded();
+    state = 'play'; last = performance.now();
+    if (!ok) return;
+    usedAdSwap = true; swaps = 1;
+  }
+  swaps--;
+  const tmp = current.t;
+  current.t = nextT; current.born = time;
+  nextT = tmp;
+  drawNext(); updateSwapBtn(); sfx.swap(); vibrate(10);
+  nextC.classList.remove('spin'); void nextC.offsetWidth; nextC.classList.add('spin');
+}
 
 function randSpawn() {
   const n = spawnCount++;
@@ -755,18 +819,22 @@ function clampX(x, r) { return Math.max(JL + r + 1, Math.min(JR - r - 1, x)); }
 
 function resetGame() {
   bodies = []; current = null; cooldown = .15; score = 0; usedContinue = false; maxReached = 0; dangerLevel = 0;
-  combo = 0; lastMergeT = -9; spawnCount = 0; lastWarnT = -9;
+  combo = 0; lastMergeT = -9; spawnCount = 0; lastWarnT = -9; swaps = 1; usedAdSwap = false;
   particles.length = rings.length = popups.length = 0;
   spawnRng = mode === 'daily' ? mulberry32(hashStr('mp-daily-' + dateKey)) : Math.random;
   best = parseInt(store.get(bestKey(), '0'), 10) || 0;
   $('best').textContent = best;
-  nextT = randSpawn(); drawNext(); updateScore(false);
+  nextT = randSpawn(); drawNext(); updateSwapBtn(); updateScore(false);
 }
 function startGame(m) { ensureAudio(); syncBgm(); sfx.tap(); mode = m || 'endless'; resetGame(); hideAll(); state = 'play'; }
 function refreshStart() {
   const db = parseInt(store.get('daily_' + dateKey, '0'), 10) || 0;
-  $('daily-lbl').textContent = '📅 ' + T.daily + ' #' + dailyNo;
-  $('daily-sub').textContent = db ? T.best + ' ' + db : T.dailySub;
+  const st = getStreak();
+  $('daily-lbl').textContent = '📅 ' + T.daily + ' #' + dailyNo + (st >= 1 ? '  🔥' + st : '');
+  const parts = [];
+  if (st >= 1 && T.streak) parts.push('🔥 ' + T.streak.replace('{n}', st));
+  if (db) parts.push(T.best + ' ' + db);
+  $('daily-sub').textContent = parts.length ? parts.join(' · ') : T.dailySub;
   drawChain();
 }
 function updateScore(bump) {
@@ -1107,15 +1175,18 @@ function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
 function hideAll() { ['ov-start', 'ov-pause', 'ov-over', 'ov-ad', 'ov-guide'].forEach(hide); }
 
+const EMOJIS = ['🪨','🌕','☿️','🔴','🟡','🌍','🔵','🩵','🪐','🟠','☀️'];
 function gameOver() {
   if (state !== 'play') return;
   state = 'over'; shake = 10; sfx.over(); vibrate(120);
   const key = bestKey(), prev = parseInt(store.get(key, '0'), 10) || 0;
   const isNew = score > prev;
   if (isNew) store.set(key, String(score));
+  const st = mode === 'daily' ? recordDailyStreak() : 0;
   setTimeout(() => {
     $('final').textContent = score;
-    $('final-best').textContent = (mode === 'daily' ? T.daily + ' #' + dailyNo + ' · ' : '') + T.best + ' ' + Math.max(prev, score);
+    const dailyTag = mode === 'daily' ? T.daily + ' #' + dailyNo + (st >= 1 ? ' 🔥' + st : '') + ' · ' : '';
+    $('final-best').textContent = dailyTag + T.best + ' ' + Math.max(prev, score);
     $('new-best').classList.toggle('hidden', !isNew);
     // daily runs are fair-play: no ad continue
     $('btn-continue').classList.toggle('hidden-el', usedContinue || mode === 'daily');
@@ -1150,8 +1221,11 @@ function shareText() {
   const txt = mode === 'daily'
     ? T.shareDaily.replace('{n}', dailyNo).replace('{s}', score)
     : T.shareText.replace('{s}', score);
+  const bar = EMOJIS.slice(0, maxReached + 1).join('');
+  const st = mode === 'daily' ? getStreak() : 0;
+  const stTxt = st >= 2 && T.streak ? ' (🔥 ' + T.streak.replace('{n}', st) + ')' : '';
   const url = /^https?:/.test(location.protocol) ? '\n' + location.href.split(/[?#]/)[0] : '';
-  return txt + url;
+  return txt + '\n' + bar + stTxt + url;
 }
 function wrapText(x, text, cx, y, maxW, lh) {
   const spaced = text.includes(' ');
@@ -1261,6 +1335,7 @@ $('btn-retry').addEventListener('click', () => startGame(mode));
 $('btn-retry2').addEventListener('click', () => startGame(mode));
 $('btn-resume').addEventListener('click', resume);
 $('btn-pause').addEventListener('click', e => { e.stopPropagation(); pause(); });
+$('btn-swap').addEventListener('click', e => { e.stopPropagation(); doSwap(); });
 $('btn-guide').addEventListener('click', e => { e.stopPropagation(); openGuide(); });
 $('chain').addEventListener('click', e => { e.stopPropagation(); openGuide(); });
 $('btn-guide-close').addEventListener('click', closeGuide);
@@ -1286,6 +1361,7 @@ window.addEventListener('pointerup', () => { if (holding) { holding = false; dro
 window.addEventListener('pointercancel', () => { holding = false; });
 window.addEventListener('keydown', e => {
   if (e.code === 'Space') { e.preventDefault(); drop(); }
+  if (e.code === 'KeyS') doSwap();
   if (e.code === 'ArrowLeft') aimX -= 18;
   if (e.code === 'ArrowRight') aimX += 18;
   if (e.code === 'KeyP' || e.code === 'Escape') {
@@ -1305,7 +1381,7 @@ resize(true);
 requestAnimationFrame(() => resize(true));
 requestAnimationFrame(frame);
 // debug hook for automated testing
-window.__mp = { get state() { return state; }, get bodies() { return bodies; }, get score() { return score; }, get nextT() { return nextT; }, makeShareImage, makeBody, drop, setAim: x => { aimX = x; } };
+window.__mp = { get state() { return state; }, get bodies() { return bodies; }, get score() { return score; }, get nextT() { return nextT; }, shareText, makeShareImage, makeBody, drop, setAim: x => { aimX = x; } };
 })();
 </script>
 </body>

@@ -927,27 +927,29 @@ function collide(a, b) {
     if (jt > maxJt) jt = maxJt; else if (jt < -maxJt) jt = -maxJt;
     a.vx -= jt * tx / ma; a.vy -= jt * ty / ma;
     b.vx += jt * tx / mb; b.vy += jt * ty / mb;
-    a.va += (jt * ra) / Ia;
-    b.va += (jt * rb) / Ib;
+    a.va -= (jt * ra) / Ia;
+    b.va -= (jt * rb) / Ib;
   }
 }
 function walls(b) {
   const r = b.r * b.grow;
-  if (b.x - r < JL) { b.x = JL + r; if (b.vx < 0) b.vx *= -.2; b.va *= .92; }
-  if (b.x + r > JR) { b.x = JR - r; if (b.vx > 0) b.vx *= -.2; b.va *= .92; }
+  if (b.x - r < JL) { b.x = JL + r; if (b.vx < 0) b.vx *= -.2; b.va *= .85; }
+  if (b.x + r > JR) { b.x = JR - r; if (b.vx > 0) b.vx *= -.2; b.va *= .85; }
   if (b.y + r > JB) {
     b.y = JB - r;
     if (b.vy > 180) { sfx.land(b.t, b.vy); b.sq = Math.max(b.sq, Math.min(.22, b.vy / 2200)); }
     if (b.vy > 0) b.vy *= -.15;
     // floor rolling coupling
     const targetVa = b.vx / r;
-    b.va += (targetVa - b.va) * .22;
-    b.vx *= .988;
+    b.va += (targetVa - b.va) * .35;
+    b.vx *= .982;
   }
 }
 function step(dt) {
   for (const b of bodies) {
-    b.vy += GRAVITY * dt; b.vx *= .9985; b.vy *= .999; b.va *= .994;
+    b.vy += GRAVITY * dt; b.vx *= .998; b.vy *= .999; b.va *= .978;
+    if (b.va > 8) b.va = 8; else if (b.va < -8) b.va = -8;
+    if (Math.abs(b.va) < .03) b.va = 0;
     b.x += b.vx * dt; b.y += b.vy * dt;
     b.a += b.va * dt;
     if (b.grow < 1) b.grow = Math.min(1, b.grow + dt * 7);

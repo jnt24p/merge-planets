@@ -917,39 +917,41 @@ function collide(a, b) {
     }
     const inv = 1 / ma + 1 / mb, j = -(1.14 * vn) / inv;
     a.vx -= j * nx / ma; a.vy -= j * ny / ma; b.vx += j * nx / mb; b.vy += j * ny / mb;
-    // rolling friction & angular torque
+    // gentle rolling friction & capped angular torque
     const tx = -ny, ty = nx;
     const vt = (rvx * tx + rvy * ty) - (a.va * ra + b.va * rb);
     const Ia = .5 * ma * ra * ra, Ib = .5 * mb * rb * rb;
     const invT = inv + (ra * ra) / Ia + (rb * rb) / Ib;
     let jt = -vt / invT;
-    const maxJt = Math.abs(j) * .26;
+    const maxJt = Math.abs(j) * .18;
     if (jt > maxJt) jt = maxJt; else if (jt < -maxJt) jt = -maxJt;
     a.vx -= jt * tx / ma; a.vy -= jt * ty / ma;
     b.vx += jt * tx / mb; b.vy += jt * ty / mb;
-    a.va -= (jt * ra) / Ia;
-    b.va -= (jt * rb) / Ib;
+    a.va -= (jt * ra) / Ia * .25;
+    b.va -= (jt * rb) / Ib * .25;
   }
 }
 function walls(b) {
   const r = b.r * b.grow;
-  if (b.x - r < JL) { b.x = JL + r; if (b.vx < 0) b.vx *= -.2; b.va *= .85; }
-  if (b.x + r > JR) { b.x = JR - r; if (b.vx > 0) b.vx *= -.2; b.va *= .85; }
+  if (b.x - r < JL) { b.x = JL + r; if (b.vx < 0) b.vx *= -.2; b.va *= .7; }
+  if (b.x + r > JR) { b.x = JR - r; if (b.vx > 0) b.vx *= -.2; b.va *= .7; }
   if (b.y + r > JB) {
     b.y = JB - r;
     if (b.vy > 180) { sfx.land(b.t, b.vy); b.sq = Math.max(b.sq, Math.min(.22, b.vy / 2200)); }
     if (b.vy > 0) b.vy *= -.15;
     // floor rolling coupling
-    const targetVa = b.vx / r;
-    b.va += (targetVa - b.va) * .35;
-    b.vx *= .982;
+    const targetVa = Math.max(-2.8, Math.min(2.8, b.vx / r));
+    b.va += (targetVa - b.va) * .45;
+    b.vx *= .98;
   }
 }
 function step(dt) {
   for (const b of bodies) {
-    b.vy += GRAVITY * dt; b.vx *= .998; b.vy *= .999; b.va *= .978;
-    if (b.va > 8) b.va = 8; else if (b.va < -8) b.va = -8;
-    if (Math.abs(b.va) < .03) b.va = 0;
+    b.vy += GRAVITY * dt; b.vx *= .9975; b.vy *= .999;
+    const sp2 = b.vx * b.vx + b.vy * b.vy;
+    b.va *= sp2 < 400 ? .88 : .945;
+    if (b.va > 2.8) b.va = 2.8; else if (b.va < -2.8) b.va = -2.8;
+    if (Math.abs(b.va) < .05) b.va = 0;
     b.x += b.vx * dt; b.y += b.vy * dt;
     b.a += b.va * dt;
     if (b.grow < 1) b.grow = Math.min(1, b.grow + dt * 7);

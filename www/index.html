@@ -849,7 +849,7 @@ function randSpawn() {
   return 0;
 }
 function makeBody(t, x, y) {
-  return { id: uid++, t, r: TIERS[t].r, x, y, vx: 0, vy: 0, a: (Math.random() - .5) * .6, grow: 1, age: 0, over: 0, sq: 0, sqv: 0, happy: 0, dead: false };
+  return { id: uid++, t, r: TIERS[t].r, x, y, vx: 0, vy: 0, a: (Math.random() - .5) * .6, va: 0, grow: 1, age: 0, over: 0, sq: 0, sqv: 0, happy: 0, dead: false };
 }
 function clampX(x, r) { return Math.max(JL + r + 1, Math.min(JR - r - 1, x)); }
 
@@ -891,14 +891,21 @@ function drop() {
 
 /* ================= Physics ================= */
 const mergeQueue = [];
+function bodyMass(r) { return Math.pow(r, 2.5); }
 function collide(a, b) {
   if (a.dead || b.dead) return;
   const ra = a.r * a.grow, rb = b.r * b.grow;
   const dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy, rs = ra + rb;
   if (d2 >= rs * rs) return;
   if (a.t === b.t) { a.dead = b.dead = true; mergeQueue.push([a, b]); return; }
-  const d = Math.sqrt(d2) || .001, nx = dx / d, ny = dy / d, ov = rs - d;
-  const ma = ra * ra, mb = rb * rb, tot = ma + mb;
+  const d = Math.sqrt(d2) || .001;
+  let nx = dx / d, ny = dy / d;
+  // subtle natural roll-off when stacked almost dead-center
+  if (Math.abs(dx) < 1.2 && Math.abs(ny) > .98) {
+    nx = ((a.id + b.id) % 2 ? 1 : -1) * .035;
+  }
+  const ov = (rs - d) * .88;
+  const ma = bodyMass(ra), mb = bodyMass(rb), tot = ma + mb;
   a.x -= nx * ov * (mb / tot); a.y -= ny * ov * (mb / tot);
   b.x += nx * ov * (ma / tot); b.y += ny * ov * (ma / tot);
   const rvx = b.vx - a.vx, rvy = b.vy - a.vy, vn = rvx * nx + rvy * ny;
@@ -908,31 +915,45 @@ function collide(a, b) {
       const kick = Math.min(.2, -vn / 2400);
       a.sq = Math.max(a.sq, kick); b.sq = Math.max(b.sq, kick);
     }
-    const inv = 1 / ma + 1 / mb, j = -(1.15 * vn) / inv;
+    const inv = 1 / ma + 1 / mb, j = -(1.14 * vn) / inv;
     a.vx -= j * nx / ma; a.vy -= j * ny / ma; b.vx += j * nx / mb; b.vy += j * ny / mb;
-    const tx = -ny, ty = nx, vt = rvx * tx + rvy * ty, jt = -vt * .08 / inv;
-    a.vx -= jt * tx / ma; a.vy -= jt * ty / ma; b.vx += jt * tx / mb; b.vy += jt * ty / mb;
+    // rolling friction & angular torque
+    const tx = -ny, ty = nx;
+    const vt = (rvx * tx + rvy * ty) - (a.va * ra + b.va * rb);
+    const Ia = .5 * ma * ra * ra, Ib = .5 * mb * rb * rb;
+    const invT = inv + (ra * ra) / Ia + (rb * rb) / Ib;
+    let jt = -vt / invT;
+    const maxJt = Math.abs(j) * .26;
+    if (jt > maxJt) jt = maxJt; else if (jt < -maxJt) jt = -maxJt;
+    a.vx -= jt * tx / ma; a.vy -= jt * ty / ma;
+    b.vx += jt * tx / mb; b.vy += jt * ty / mb;
+    a.va += (jt * ra) / Ia;
+    b.va += (jt * rb) / Ib;
   }
 }
 function walls(b) {
   const r = b.r * b.grow;
-  if (b.x - r < JL) { b.x = JL + r; if (b.vx < 0) b.vx *= -.2; }
-  if (b.x + r > JR) { b.x = JR - r; if (b.vx > 0) b.vx *= -.2; }
+  if (b.x - r < JL) { b.x = JL + r; if (b.vx < 0) b.vx *= -.2; b.va *= .92; }
+  if (b.x + r > JR) { b.x = JR - r; if (b.vx > 0) b.vx *= -.2; b.va *= .92; }
   if (b.y + r > JB) {
     b.y = JB - r;
     if (b.vy > 180) { sfx.land(b.t, b.vy); b.sq = Math.max(b.sq, Math.min(.22, b.vy / 2200)); }
-    if (b.vy > 0) b.vy *= -.15; b.vx *= .985;
+    if (b.vy > 0) b.vy *= -.15;
+    // floor rolling coupling
+    const targetVa = b.vx / r;
+    b.va += (targetVa - b.va) * .22;
+    b.vx *= .988;
   }
 }
 function step(dt) {
   for (const b of bodies) {
-    b.vy += GRAVITY * dt; b.vx *= .999; b.vy *= .999;
+    b.vy += GRAVITY * dt; b.vx *= .9985; b.vy *= .999; b.va *= .994;
     b.x += b.vx * dt; b.y += b.vy * dt;
-    b.a += b.vx / b.r * dt * .9;
+    b.a += b.va * dt;
     if (b.grow < 1) b.grow = Math.min(1, b.grow + dt * 7);
   }
   const n = bodies.length;
-  for (let it = 0; it < 4; it++) {
+  for (let it = 0; it < 5; it++) {
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) collide(bodies[i], bodies[j]);
     for (const b of bodies) walls(b);
   }
@@ -951,9 +972,24 @@ function doMerge(a, b) {
     return;
   }
   const nt = a.t + 1, nb = makeBody(nt, x, y);
-  nb.vx = (a.vx + b.vx) / 2; nb.vy = (a.vy + b.vy) / 2 - 80; nb.grow = .6; nb.a = (a.a + b.a) / 2;
+  nb.vx = (a.vx + b.vx) / 2; nb.vy = (a.vy + b.vy) / 2 - 75; nb.grow = .6; nb.a = (a.a + b.a) / 2; nb.va = (a.va + b.va) * .4;
   nb.sq = .26; nb.happy = .95;
   bodies.push(nb);
+  // mass-weighted merge pop-out push on nearby planets (Suika-style board shift)
+  const nr = TIERS[nt].r, nm = bodyMass(nr);
+  for (const o of bodies) {
+    if (o === nb || o.dead) continue;
+    const dx = o.x - x, dy = o.y - y, dist = Math.hypot(dx, dy) || 1;
+    const reach = nr + o.r + 34;
+    if (dist < reach) {
+      const falloff = 1 - dist / reach;
+      const om = bodyMass(o.r);
+      const ratio = nm / (nm + om); // lighter neighbors move more, heavier ones shift gently
+      const push = (95 + nt * 12) * falloff * ratio;
+      o.vx += (dx / dist) * push;
+      o.vy += (dy / dist) * push - 20 * falloff * ratio;
+    }
+  }
   const pts = TIERS[nt].pts;
   // combo: chain merges within 1.1s
   combo = (time - lastMergeT < 1.1) ? combo + 1 : 1;
